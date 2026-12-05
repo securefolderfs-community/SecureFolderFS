@@ -16,14 +16,18 @@ namespace SecureFolderFS.Core.WebDav
         private readonly HttpListener _httpListener;
         private readonly IRequestDispatcher _requestDispatcher;
         private readonly CancellationTokenSource _fileSystemCts;
-        private readonly string? _mountPath;
+
+        /// <summary>
+        /// Gets or sets where the volume served by this wrapper once mounted.
+        /// </summary>
+        public string? MountPath { get; set; }
 
         public WebDavWrapper(HttpListener httpListener, IRequestDispatcher requestDispatcher, string? mountPath = null)
         {
             _httpListener = httpListener;
             _requestDispatcher = requestDispatcher;
             _fileSystemCts = new();
-            _mountPath = mountPath;
+            MountPath = mountPath;
         }
 
         public void StartFileSystem()
@@ -73,6 +77,11 @@ namespace SecureFolderFS.Core.WebDav
 
         public async Task<bool> CloseFileSystemAsync()
         {
+            // Unmounted while the server still responds.
+            // The system flushes pending writes on unmount, and a mount whose server is gone cannot unmount cleanly
+            if (MountPath is not null)
+                await DriveMappingHelpers.DisconnectNetworkDriveAsync(MountPath, true);
+
             _httpListener.Close();
             await _fileSystemCts.CancelAsync();
 
@@ -88,9 +97,6 @@ namespace SecureFolderFS.Core.WebDav
                     // Expected during teardown
                 }
             }
-
-            if (_mountPath is not null)
-                DriveMappingHelpers.DisconnectNetworkDrive(_mountPath, true);
 
             return true;
         }
