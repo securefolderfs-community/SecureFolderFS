@@ -659,6 +659,21 @@
   <data name="UnlockAsReadOnly" xml:space="preserve">
     <value>Unlock as read-only</value>
   </data>
+  <data name="FileSystemOptions" xml:space="preserve">
+    <value>File system options</value>
+  </data>
+  <data name="FileSystemPort" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="FileSystemDriveLetter" xml:space="preserve">
+    <value>Drive letter</value>
+  </data>
+  <data name="FileSystemMountPoint" xml:space="preserve">
+    <value>Mount point</value>
+  </data>
+  <data name="FileSystemMountPointPlaceholder" xml:space="preserve">
+    <value>Default</value>
+  </data>
   <data name="VaultReadOnlyMode" xml:space="preserve">
     <value>The vault is in read-only mode</value>
   </data>
@@ -1598,6 +1613,27 @@
   <data name="NoVaultsFound" xml:space="preserve">
       <value>No vaults found</value>
   </data>
+  <data name="PreviewPane" xml:space="preserve">
+      <value>Preview pane</value>
+  </data>
+  <data name="SelectItemToPreview" xml:space="preserve">
+      <value>Select an item to preview</value>
+  </data>
+  <data name="PreviewMultipleSelected" xml:space="preserve">
+      <value>Select a single item to preview</value>
+  </data>
+  <data name="RecycleBinConfigurationFailed" xml:space="preserve">
+      <value>The recycle bin settings could not be saved. The vault's storage rejected the change — check that its location is writable.</value>
+  </data>
+  <data name="RecycleBinDisabledDescription" xml:space="preserve">
+      <value>The recycle bin is turned off for this vault. Deleted items are removed immediately.</value>
+  </data>
+  <data name="SearchVaults" xml:space="preserve">
+      <value>Search vaults</value>
+  </data>
+  <data name="NoVaultsMatchSearch" xml:space="preserve">
+      <value>No vaults match your search</value>
+  </data>
   <data name="SelectVaultToManage" xml:space="preserve">
       <value>Select a vault to manage</value>
   </data>
@@ -2263,5 +2299,194 @@
   </data>
   <data name="ApiClientNeverUsed" xml:space="preserve">
       <value>Never used</value>
+  </data>
+  <data name="DropZoneWidget" xml:space="preserve">
+      <value>Quick access</value>
+  </data>
+  <data name="DropZoneEmpty" xml:space="preserve">
+      <value>Drop files or folders here to pin them</value>
+  </data>
+  <data name="DropZoneEmptyDescription" xml:space="preserve">
+      <value>Pinned items open straight from the dashboard</value>
+  </data>
+  <data name="PinItem" xml:space="preserve">
+      <value>Pin an item</value>
+  </data>
+  <data name="PinFile" xml:space="preserve">
+      <value>Pin a file...</value>
+  </data>
+  <data name="PinFolder" xml:space="preserve">
+      <value>Pin a folder...</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+      <value>Unpin</value>
+  </data>
+  <data name="RemoveMissingItem" xml:space="preserve">
+      <value>This item no longer exists. Click to remove it.</value>
+  </data>
+  <data name="DropZoneFull" xml:space="preserve">
+      <value>Only {0} items can be pinned at a time</value>
+  </data>
+  <data name="DropZoneItemOutsideVault" xml:space="preserve">
+      <value>Only items stored in this vault can be pinned</value>
+  </data>
+  <data name="DropZoneItemUnavailable" xml:space="preserve">
+      <value>The item could not be found in this vault</value>
+  </data>
+  <data name="MoveInto" xml:space="preserve">
+      <value>Move into {0}</value>
+  </data>
+  <data name="ReorderPinnedItem" xml:space="preserve">
+      <value>Reorder</value>
+  </data>
+  <data name="EditWidgets" xml:space="preserve">
+      <value>Edit widgets</value>
+  </data>
+  <data name="AddWidgetHint" xml:space="preserve">
+      <value>Select a widget to add it, or drag it into place</value>
+  </data>
+  <data name="DropWidgetsHere" xml:space="preserve">
+      <value>Drag widgets here to add them to the dashboard</value>
+  </data>
+  <data name="JournalWidget" xml:space="preserve">
+      <value>Journal</value>
+  </data>
+  <data name="JournalWindowTitle" xml:space="preserve">
+      <value>Journal - {0}</value>
+  </data>
+  <data name="NewEntry" xml:space="preserve">
+      <value>New entry</value>
+  </data>
+  <data name="OpenJournal" xml:space="preserve">
+      <value>Open journal</value>
+  </data>
+  <data name="UntitledEntry" xml:space="preserve">
+      <value>Untitled entry</value>
+  </data>
+  <data name="JournalSetupTitle" xml:space="preserve">
+      <value>Keep a private journal in this vault</value>
+  </data>
+  <data name="JournalSetupDescription" xml:space="preserve">
+      <value>Entries are saved as Markdown files in a folder of your choice, encrypted like everything else in the vault, and remain available in the file browser.</value>
+  </data>
+  <data name="SetUpJournal" xml:space="preserve">
+      <value>Set up journal</value>
+  </data>
+  <data name="CreateJournalFolder" xml:space="preserve">
+      <value>Create a “Journal” folder</value>
+  </data>
+  <data name="ChooseJournalFolder" xml:space="preserve">
+      <value>Choose an existing folder...</value>
+  </data>
+  <data name="JournalNoEntries" xml:space="preserve">
+      <value>No entries yet</value>
+  </data>
+  <data name="WriteFirstEntry" xml:space="preserve">
+      <value>Write your first entry</value>
+  </data>
+  <data name="AllJournals" xml:space="preserve">
+      <value>All journals</value>
+  </data>
+  <data name="JournalFolders" xml:space="preserve">
+      <value>Journal folders</value>
+  </data>
+  <data name="AddJournalFolder" xml:space="preserve">
+      <value>Add a folder...</value>
+  </data>
+  <data name="RemoveJournalFolder" xml:space="preserve">
+      <value>Stop using this folder. Its entries stay in the vault.</value>
+  </data>
+  <data name="JournalFolderOutsideVault" xml:space="preserve">
+      <value>Choose a folder inside this vault</value>
+  </data>
+  <data name="JournalFolderFailed" xml:space="preserve">
+      <value>The journal folder could not be created ({0})</value>
+  </data>
+  <data name="JournalLoadFailed" xml:space="preserve">
+      <value>The journal could not be loaded ({0})</value>
+  </data>
+  <data name="JournalOpenFailed" xml:space="preserve">
+      <value>The entry could not be opened ({0})</value>
+  </data>
+  <data name="JournalSaveFailed" xml:space="preserve">
+      <value>The entry could not be saved ({0})</value>
+  </data>
+  <data name="JournalDeleteFailed" xml:space="preserve">
+      <value>The entry could not be deleted ({0})</value>
+  </data>
+  <data name="JournalReadOnly" xml:space="preserve">
+      <value>This vault is read-only, so entries can be read but not changed</value>
+  </data>
+  <data name="Saved" xml:space="preserve">
+      <value>Saved</value>
+  </data>
+  <data name="WordCountPlural" xml:space="preserve">
+      <value>{0:plural:{} word|{} words}</value>
+  </data>
+  <data name="EntryTitlePlaceholder" xml:space="preserve">
+      <value>Title</value>
+  </data>
+  <data name="EntryBodyPlaceholder" xml:space="preserve">
+      <value>Start writing...</value>
+  </data>
+  <data name="Write" xml:space="preserve">
+      <value>Write</value>
+  </data>
+  <data name="Preview" xml:space="preserve">
+      <value>Preview</value>
+  </data>
+  <data name="DeleteEntry" xml:space="preserve">
+      <value>Delete entry</value>
+  </data>
+  <data name="DeleteEntryConfirmation" xml:space="preserve">
+      <value>Delete this entry? If the vault has a recycle bin, it moves there.</value>
+  </data>
+  <data name="SelectEntryHint" xml:space="preserve">
+      <value>Select an entry, or start a new one</value>
+  </data>
+  <data name="FormatBold" xml:space="preserve">
+      <value>Bold</value>
+  </data>
+  <data name="FormatItalic" xml:space="preserve">
+      <value>Italic</value>
+  </data>
+  <data name="FormatStrikethrough" xml:space="preserve">
+      <value>Strikethrough</value>
+  </data>
+  <data name="FormatHeading" xml:space="preserve">
+      <value>Heading</value>
+  </data>
+  <data name="FormatSubheading" xml:space="preserve">
+      <value>Subheading</value>
+  </data>
+  <data name="FormatBulletedList" xml:space="preserve">
+      <value>Bulleted list</value>
+  </data>
+  <data name="FormatNumberedList" xml:space="preserve">
+      <value>Numbered list</value>
+  </data>
+  <data name="FormatChecklist" xml:space="preserve">
+      <value>Checklist</value>
+  </data>
+  <data name="FormatQuote" xml:space="preserve">
+      <value>Quote</value>
+  </data>
+  <data name="FormatCode" xml:space="preserve">
+      <value>Code</value>
+  </data>
+  <data name="FormatLink" xml:space="preserve">
+      <value>Link</value>
+  </data>
+  <data name="FormatDivider" xml:space="preserve">
+      <value>Divider</value>
+  </data>
+  <data name="FormatImage" xml:space="preserve">
+      <value>Image</value>
+  </data>
+  <data name="JournalImageFailed" xml:space="preserve">
+      <value>The image could not be added ({0})</value>
+  </data>
+  <data name="ShowInFileManager" xml:space="preserve">
+      <value>Show in {0}</value>
   </data>
 </root>

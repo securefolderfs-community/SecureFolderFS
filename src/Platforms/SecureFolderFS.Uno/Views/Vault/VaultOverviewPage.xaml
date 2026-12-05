@@ -11,6 +11,8 @@
     xmlns:vm="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets"
     xmlns:vm2="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets.Health"
     xmlns:vm3="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets.Data"
+    xmlns:vm4="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets.DropZone"
+    xmlns:vm5="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets.Journal"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
@@ -45,134 +47,588 @@
             <ucw:AggregatedDataWidget TotalRead="{x:Bind TotalRead, Mode=OneWay}" TotalWrite="{x:Bind TotalWrite, Mode=OneWay}" />
         </DataTemplate>
 
-        <!--  Widget Reorder Button  -->
-        <DataTemplate x:Key="WidgetReorderButtonTemplate">
+        <!--  Drop Zone  -->
+        <DataTemplate x:Key="DropZoneWidgetTemplate" x:DataType="vm4:DropZoneWidgetViewModel">
+            <ucw:DropZoneWidget ViewModel="{x:Bind}" />
+        </DataTemplate>
+
+        <!--  Journal  -->
+        <DataTemplate x:Key="JournalWidgetTemplate" x:DataType="vm5:JournalWidgetViewModel">
+            <ucw:JournalWidget ViewModel="{x:Bind}" />
+        </DataTemplate>
+
+        <!--  Edit widgets / Done  -->
+        <DataTemplate x:Key="WidgetEditButtonTemplate">
+            <Grid>
+                <Button
+                    Width="36"
+                    Height="36"
+                    Padding="0"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    AutomationProperties.Name="{l:ResourceString Rid=EditWidgets}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Command="{Binding WidgetsViewModel.ToggleEditingCommand}"
+                    ToolTipService.ToolTip="{l:ResourceString Rid=EditWidgets}"
+                    Visibility="{Binding WidgetsViewModel.IsEditing, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter='invert'}">
+                    <FontIcon FontSize="16" Glyph="&#xECA5;" />
+                </Button>
+                <Button
+                    MinWidth="72"
+                    Command="{Binding WidgetsViewModel.ToggleEditingCommand}"
+                    Content="{l:ResourceString Rid=Done}"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Visibility="{Binding WidgetsViewModel.IsEditing, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Escape" />
+                    </Button.KeyboardAccelerators>
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <!--  Widget previews. Deliberately coarse sketches of each widget's layout rather than faithful
+              copies, so that they keep representing the widget as its details change  -->
+        <Style x:Key="PreviewBarStyle" TargetType="Rectangle">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="RadiusX" Value="2.5" />
+            <Setter Property="RadiusY" Value="2.5" />
+            <Setter Property="Fill" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style x:Key="PreviewPanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+
+        <!--  Health: status shield, status text, scan button  -->
+        <DataTemplate x:Key="HealthPreviewTemplate">
+            <Grid VerticalAlignment="Center" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Viewbox
+                    Grid.Column="0"
+                    Width="26"
+                    Height="30">
+                    <Canvas Width="24" Height="28">
+                        <Path Data="M12,1 L22,5 L22,13 C22,19.5 17.8,24.6 12,27 C6.2,24.6 2,19.5 2,13 L2,5 Z" Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Path
+                            Data="M7.5,14 L10.8,17.3 L16.8,10.5"
+                            Stroke="White"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="2" />
+                    </Canvas>
+                </Viewbox>
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Spacing="6">
+                    <Rectangle
+                        Width="58"
+                        Height="7"
+                        Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource PreviewBarStyle}" />
+                    <Rectangle Width="40" Style="{StaticResource PreviewBarStyle}" />
+                </StackPanel>
+                <Border
+                    Grid.Column="2"
+                    Width="30"
+                    Height="14"
+                    VerticalAlignment="Center"
+                    CornerRadius="7"
+                    Style="{StaticResource PreviewPanelStyle}" />
+            </Grid>
+        </DataTemplate>
+
+        <!--  Graphs: read and write charts, in the colours the real charts use  -->
+        <DataTemplate x:Key="GraphsPreviewTemplate">
+            <Grid VerticalAlignment="Center" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Border
+                    Grid.Column="0"
+                    Padding="6,5"
+                    Style="{StaticResource PreviewPanelStyle}">
+                    <StackPanel Spacing="5">
+                        <Rectangle Width="22" Style="{StaticResource PreviewBarStyle}" />
+                        <!--  Fill and line share one canvas so they stay aligned when stretched  -->
+                        <Viewbox Height="28" Stretch="Fill">
+                            <Canvas Width="60" Height="28">
+                                <Polygon Fill="#4C00AED4" Points="0,24 8,20 16,22 24,12 32,15 40,6 48,10 56,4 60,8 60,28 0,28" />
+                                <Polyline
+                                    Points="0,24 8,20 16,22 24,12 32,15 40,6 48,10 56,4 60,8"
+                                    Stroke="#00AED4"
+                                    StrokeThickness="1.5" />
+                            </Canvas>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+                <Border
+                    Grid.Column="1"
+                    Padding="6,5"
+                    Style="{StaticResource PreviewPanelStyle}">
+                    <StackPanel Spacing="5">
+                        <Rectangle Width="22" Style="{StaticResource PreviewBarStyle}" />
+                        <Viewbox Height="28" Stretch="Fill">
+                            <Canvas Width="60" Height="28">
+                                <Polygon Fill="#4C008D74" Points="0,20 8,22 16,14 24,18 32,10 40,16 48,8 56,12 60,6 60,28 0,28" />
+                                <Polyline
+                                    Points="0,20 8,22 16,14 24,18 32,10 40,16 48,8 56,12 60,6"
+                                    Stroke="#008D74"
+                                    StrokeThickness="1.5" />
+                            </Canvas>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <!--  Data: two labelled totals  -->
+        <DataTemplate x:Key="AggregatedDataPreviewTemplate">
+            <Grid VerticalAlignment="Center" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="6">
+                    <Rectangle Width="34" Style="{StaticResource PreviewBarStyle}" />
+                    <Rectangle
+                        Width="52"
+                        Height="14"
+                        Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource PreviewBarStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <Rectangle Width="34" Style="{StaticResource PreviewBarStyle}" />
+                    <Rectangle
+                        Width="44"
+                        Height="14"
+                        Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource PreviewBarStyle}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!--  Quick access: a row of pinned folder, document and image tiles  -->
+        <DataTemplate x:Key="DropZonePreviewTemplate">
+            <StackPanel VerticalAlignment="Center" Spacing="8">
+                <Rectangle Width="46" Style="{StaticResource PreviewBarStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border
+                        Width="32"
+                        Height="30"
+                        Style="{StaticResource PreviewPanelStyle}">
+                        <Viewbox Width="16" Height="12">
+                            <Path Data="M0,2 C0,0.9 0.9,0 2,0 L6,0 L7.5,2 L14,2 C15.1,2 16,2.9 16,4 L16,10 C16,11.1 15.1,12 14,12 L2,12 C0.9,12 0,11.1 0,10 Z" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                        </Viewbox>
+                    </Border>
+                    <Border
+                        Width="32"
+                        Height="30"
+                        Style="{StaticResource PreviewPanelStyle}">
+                        <Viewbox Width="12" Height="15">
+                            <Path Data="M0,1 C0,0.4 0.4,0 1,0 L8,0 L12,4 L12,14 C12,14.6 11.6,15 11,15 L1,15 C0.4,15 0,14.6 0,14 Z" Fill="{ThemeResource TextFillColorTertiaryBrush}" />
+                        </Viewbox>
+                    </Border>
+                    <Border
+                        Width="32"
+                        Height="30"
+                        Style="{StaticResource PreviewPanelStyle}">
+                        <Viewbox Width="16" Height="12">
+                            <Canvas Width="16" Height="12">
+                                <Rectangle
+                                    Width="16"
+                                    Height="12"
+                                    RadiusX="2"
+                                    RadiusY="2"
+                                    Stroke="{ThemeResource TextFillColorTertiaryBrush}"
+                                    StrokeThickness="1" />
+                                <Polygon Fill="{ThemeResource TextFillColorTertiaryBrush}" Points="1,11 5.5,5.5 8.5,8.5 11,6 15,11" />
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <!--  Journal: recent entries, each dated like a diary page  -->
+        <DataTemplate x:Key="JournalPreviewTemplate">
+            <StackPanel VerticalAlignment="Center" Spacing="9">
+                <Grid ColumnSpacing="9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <Rectangle
+                            Width="14"
+                            Height="9"
+                            Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource PreviewBarStyle}" />
+                        <Rectangle
+                            Width="14"
+                            Height="3"
+                            Style="{StaticResource PreviewBarStyle}" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="5">
+                        <Rectangle
+                            Width="62"
+                            Height="6"
+                            Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource PreviewBarStyle}" />
+                        <Rectangle Width="96" Style="{StaticResource PreviewBarStyle}" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnSpacing="9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <Rectangle
+                            Width="14"
+                            Height="9"
+                            Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource PreviewBarStyle}" />
+                        <Rectangle
+                            Width="14"
+                            Height="3"
+                            Style="{StaticResource PreviewBarStyle}" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="5">
+                        <Rectangle
+                            Width="48"
+                            Height="6"
+                            Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource PreviewBarStyle}" />
+                        <Rectangle Width="80" Style="{StaticResource PreviewBarStyle}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
+        <ts:WidgetPreviewTemplateSelector
+            x:Key="WidgetPreviewTemplateSelector"
+            AggregatedDataPreviewTemplate="{StaticResource AggregatedDataPreviewTemplate}"
+            DropZonePreviewTemplate="{StaticResource DropZonePreviewTemplate}"
+            GraphsPreviewTemplate="{StaticResource GraphsPreviewTemplate}"
+            HealthPreviewTemplate="{StaticResource HealthPreviewTemplate}"
+            JournalPreviewTemplate="{StaticResource JournalPreviewTemplate}" />
+
+        <!--  Gallery card of a widget that can be added  -->
+        <DataTemplate x:Key="WidgetGalleryCardTemplate" x:DataType="vm:AvailableWidgetViewModel">
             <Button
-                x:Name="WidgetReorderButton"
-                Width="36"
-                Height="36"
                 Padding="0"
-                HorizontalContentAlignment="Center"
-                VerticalContentAlignment="Center"
-                Background="Transparent"
-                BorderThickness="0">
-                <FontIcon FontSize="16" Glyph="&#xECA5;" />
-                <Button.Flyout>
-                    <Flyout>
-                        <StackPanel Spacing="16">
-                            <StackPanel Spacing="8">
-                                <TextBlock
-                                    FontSize="12"
-                                    FontWeight="SemiBold"
-                                    Text="{l:ResourceString Rid=ReorderWidgets}" />
-                                <ListView
-                                    AllowDrop="True"
-                                    CanDragItems="True"
-                                    CanReorderItems="True"
-                                    ItemsSource="{Binding WidgetsViewModel.Widgets, Mode=OneWay}"
-                                    ReorderMode="Enabled"
-                                    SelectionMode="None">
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:BaseWidgetViewModel">
-                                            <Grid Padding="8,4" ColumnSpacing="16">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <TextBlock
-                                                    Grid.Column="0"
-                                                    VerticalAlignment="Center"
-                                                    Text="{x:Bind Title, Mode=OneWay}" />
-                                                <Button
-                                                    Grid.Column="1"
-                                                    Width="24"
-                                                    Height="24"
-                                                    Padding="0"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Command="{x:Bind RemoveWidgetCommand, Mode=OneWay}"
-                                                    CommandParameter="{x:Bind}">
-                                                    <FontIcon FontSize="12" Glyph="&#xE738;" />
-                                                </Button>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" Visibility="{Binding WidgetsViewModel.AvailableWidgets.Count, Mode=OneWay, Converter={StaticResource CountToVisibilityConverter}}">
-                                <TextBlock
-                                    FontSize="12"
-                                    FontWeight="SemiBold"
-                                    Text="{l:ResourceString Rid=AvailableWidgets}" />
-                                <ListView ItemsSource="{Binding WidgetsViewModel.AvailableWidgets, Mode=OneWay}">
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:AvailableWidgetViewModel">
-                                            <Grid Padding="8,4" ColumnSpacing="16">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <TextBlock
-                                                    Grid.Column="0"
-                                                    VerticalAlignment="Center"
-                                                    Text="{x:Bind Title, Mode=OneWay}" />
-                                                <Button
-                                                    Grid.Column="1"
-                                                    Width="24"
-                                                    Height="24"
-                                                    Padding="0"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Command="{x:Bind AddWidgetCommand, Mode=OneWay}"
-                                                    CommandParameter="{x:Bind}">
-                                                    <FontIcon FontSize="12" Glyph="&#xE710;" />
-                                                </Button>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                            </StackPanel>
-                        </StackPanel>
-                    </Flyout>
-                </Button.Flyout>
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch"
+                AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
+                CanDrag="True"
+                Click="CaptureLayout_Click"
+                Command="{x:Bind AddWidgetCommand, Mode=OneWay}"
+                CommandParameter="{x:Bind}"
+                CornerRadius="8"
+                DragStarting="GalleryCard_DragStarting"
+                DropCompleted="Widget_DropCompleted"
+                ToolTipService.ToolTip="{l:ResourceString Rid=AddWidgetHint}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="84" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border
+                        Grid.Row="0"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="7,7,0,0">
+                        <ContentControl
+                            Margin="14,10"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Center"
+                            Content="{x:Bind}"
+                            ContentTemplateSelector="{StaticResource WidgetPreviewTemplateSelector}"
+                            IsTabStop="False" />
+                    </Border>
+                    <Grid
+                        Grid.Row="1"
+                        Padding="12,8"
+                        ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="13"
+                            Text="{x:Bind Title, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <FontIcon
+                            Grid.Column="1"
+                            FontSize="12"
+                            Glyph="&#xE710;" />
+                    </Grid>
+                </Grid>
             </Button>
         </DataTemplate>
     </Page.Resources>
 
     <!--  Margins are to align the scrollbar to prevent overlap with content  -->
     <ScrollViewer Margin="-12,0,-12,0">
-        <StackPanel Margin="12,0,12,0" Spacing="8">
-            <!--  Widgets  -->
-            <ItemsRepeater x:Name="WidgetsList" ItemsSource="{x:Bind ViewModel.WidgetsViewModel.Widgets, Mode=OneWay}">
-                <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="vm:BaseWidgetViewModel">
-                        <ContentControl
-                            HorizontalContentAlignment="Stretch"
-                            VerticalContentAlignment="Stretch"
-                            Content="{Binding}">
-                            <ContentControl.ContentTemplateSelector>
-                                <ts:WidgetsTemplateSelector
-                                    AggregatedDataWidgetTemplate="{StaticResource AggregatedDataWidgetTemplate}"
-                                    GraphsWidgetTemplate="{StaticResource GraphsWidgetTemplate}"
-                                    HealthWidgetTemplate="{StaticResource HealthWidgetTemplate}" />
-                            </ContentControl.ContentTemplateSelector>
-                        </ContentControl>
-                    </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
+        <StackPanel
+            x:Name="ContentPanel"
+            Margin="12,0,12,0"
+            Spacing="8">
+            <!--  Widget gallery, while editing  -->
+            <StackPanel
+                x:Name="WidgetGallery"
+                Spacing="10"
+                Visibility="{x:Bind ViewModel.WidgetsViewModel.IsGalleryVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Spacing="2">
+                    <TextBlock FontWeight="SemiBold" Text="{l:ResourceString Rid=AvailableWidgets}" />
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{l:ResourceString Rid=AddWidgetHint}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <ItemsRepeater ItemTemplate="{StaticResource WidgetGalleryCardTemplate}" ItemsSource="{x:Bind ViewModel.WidgetsViewModel.AvailableWidgets, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout
+                            ItemsStretch="Fill"
+                            MaximumRowsOrColumns="4"
+                            MinColumnSpacing="8"
+                            MinItemWidth="176"
+                            MinRowSpacing="8" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+                <Rectangle
+                    Height="1"
+                    Margin="0,6,0,4"
+                    Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </StackPanel>
 
-            <!--  Vault Controls  -->
+            <!--  Widgets. Accepts drops only while editing: widgets are rearranged, and gallery cards added, by
+                  dragging them into the gaps between the widgets  -->
+            <Grid
+                x:Name="WidgetsHost"
+                AllowDrop="{x:Bind ViewModel.WidgetsViewModel.IsEditing, Mode=OneWay}"
+                Background="Transparent"
+                DragLeave="WidgetsHost_DragLeave"
+                DragOver="WidgetsHost_DragOver"
+                Drop="WidgetsHost_Drop">
+                <ItemsRepeater x:Name="WidgetsList" ItemsSource="{x:Bind ViewModel.WidgetsViewModel.Widgets, Mode=OneWay}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BaseWidgetViewModel">
+                            <!--  While editing, each widget is framed by a header naming it and carrying its remove
+                                  button. The frame overhangs the widget sideways rather than padding it, so the widget
+                                  keeps its exact size and nothing reflows when edit mode is toggled  -->
+                            <Grid
+                                Background="Transparent"
+                                CanDrag="{x:Bind IsEditing, Mode=OneWay}"
+                                DragStarting="Widget_DragStarting"
+                                DropCompleted="Widget_DropCompleted">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!--  Frame  -->
+                                <Border
+                                    x:Name="EditFrame"
+                                    Grid.RowSpan="3"
+                                    Margin="-10,0,-10,0"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource TextFillColorTertiaryBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <!--  Header  -->
+                                <Grid
+                                    x:Name="EditHeader"
+                                    Grid.Row="0"
+                                    Height="40"
+                                    ColumnSpacing="10"
+                                    Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!--  Grip, drawn so that it does not depend on the icon font  -->
+                                    <Canvas
+                                        Grid.Column="0"
+                                        Width="8"
+                                        Height="14"
+                                        VerticalAlignment="Center">
+                                        <Ellipse Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Ellipse Canvas.Left="5" Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Ellipse Canvas.Top="5.5" Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Ellipse Canvas.Left="5" Canvas.Top="5.5" Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Ellipse Canvas.Top="11" Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Ellipse Canvas.Left="5" Canvas.Top="11" Width="3" Height="3" Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </Canvas>
+
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind Title, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis" />
+
+                                    <StackPanel
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="2">
+                                        <!--  Keyboard-reachable alternative to dragging  -->
+                                        <Button
+                                            x:Name="MoveUpButton"
+                                            Width="28"
+                                            Height="28"
+                                            Padding="0"
+                                            AutomationProperties.Name="{l:ResourceString Rid=MoveUp}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Click="MoveWidget_Click"
+                                            IsEnabled="{x:Bind CanMoveUp, Mode=OneWay}"
+                                            Tag="-1"
+                                            ToolTipService.ToolTip="{l:ResourceString Rid=MoveUp}">
+                                            <FontIcon FontSize="12" Glyph="&#xE70E;" />
+                                        </Button>
+                                        <Button
+                                            x:Name="MoveDownButton"
+                                            Width="28"
+                                            Height="28"
+                                            Padding="0"
+                                            AutomationProperties.Name="{l:ResourceString Rid=MoveDown}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Click="MoveWidget_Click"
+                                            IsEnabled="{x:Bind CanMoveDown, Mode=OneWay}"
+                                            Tag="1"
+                                            ToolTipService.ToolTip="{l:ResourceString Rid=MoveDown}">
+                                            <FontIcon FontSize="12" Glyph="&#xE70D;" />
+                                        </Button>
+
+                                        <!--  Separates the destructive action from the moves  -->
+                                        <Rectangle
+                                            Width="1"
+                                            Height="16"
+                                            Margin="4,0"
+                                            VerticalAlignment="Center"
+                                            Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                                        <Button
+                                            Width="28"
+                                            Height="28"
+                                            Padding="0"
+                                            AutomationProperties.Name="{l:ResourceString Rid=Remove}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Click="CaptureLayout_Click"
+                                            Command="{x:Bind RemoveWidgetCommand, Mode=OneWay}"
+                                            CommandParameter="{x:Bind}"
+                                            ToolTipService.ToolTip="{l:ResourceString Rid=Remove}">
+                                            <FontIcon FontSize="12" Glyph="&#xE738;" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!--  Widget, inert while editing so that dragging it never presses its buttons  -->
+                                <ContentControl
+                                    x:Name="WidgetContent"
+                                    Grid.Row="1"
+                                    HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch"
+                                    Content="{Binding}"
+                                    IsHitTestVisible="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolInvertConverter}}">
+                                    <ContentControl.ContentTemplateSelector>
+                                        <ts:WidgetsTemplateSelector
+                                            AggregatedDataWidgetTemplate="{StaticResource AggregatedDataWidgetTemplate}"
+                                            DropZoneWidgetTemplate="{StaticResource DropZoneWidgetTemplate}"
+                                            GraphsWidgetTemplate="{StaticResource GraphsWidgetTemplate}"
+                                            HealthWidgetTemplate="{StaticResource HealthWidgetTemplate}"
+                                            JournalWidgetTemplate="{StaticResource JournalWidgetTemplate}" />
+                                    </ContentControl.ContentTemplateSelector>
+                                </ContentControl>
+
+                                <!--  Inset below the widget, inside the frame  -->
+                                <Border
+                                    Grid.Row="2"
+                                    Height="10"
+                                    Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <!--  Gap to the next frame  -->
+                                <Border
+                                    Grid.Row="3"
+                                    Height="8"
+                                    Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <!--  Stands in for the list while editing a dashboard without widgets  -->
+                <Border
+                    MinHeight="96"
+                    Padding="16"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource TextFillColorTertiaryBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Visibility="{x:Bind ViewModel.WidgetsViewModel.IsEmptyWhileEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{l:ResourceString Rid=DropWidgetsHere}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </Border>
+
+                <!--  Where a dragged widget will land  -->
+                <Canvas IsHitTestVisible="False">
+                    <Rectangle
+                        x:Name="InsertionIndicator"
+                        Height="3"
+                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                        RadiusX="1.5"
+                        RadiusY="1.5"
+                        Visibility="Collapsed" />
+                </Canvas>
+            </Grid>
+
+            <!--  Vault Controls, set aside while the dashboard is being customized  -->
             <uc:VaultControls
+                x:Name="VaultControlsPanel"
                 AllowDrop="True"
                 DragOver="VaultOptions_DragOver"
                 Drop="VaultOptions_Drop"
                 IsReadOnly="{x:Bind ViewModel.UnlockedVaultViewModel.Options.IsReadOnly, Mode=OneWay}"
                 LockVaultCommand="{x:Bind ViewModel.VaultControlsViewModel.LockVaultCommand, Mode=OneWay}"
                 OpenPropertiesCommand="{x:Bind ViewModel.VaultControlsViewModel.OpenPropertiesCommand, Mode=OneWay}"
-                RevealFolderCommand="{x:Bind ViewModel.VaultControlsViewModel.RevealFolderCommand, Mode=OneWay}" />
+                RevealFolderCommand="{x:Bind ViewModel.VaultControlsViewModel.RevealFolderCommand, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.WidgetsViewModel.IsEditing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter='invert'}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

@@ -1,0 +1,187 @@
+﻿<UserControl
+    x:Class="SecureFolderFS.Uno.UserControls.Widgets.JournalWidget"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:l="using:SecureFolderFS.Uno.Localization"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:SecureFolderFS.Sdk.ViewModels.Controls.Widgets.Journal"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!--  Recent entry with a date  -->
+        <DataTemplate x:Key="RecentEntryTemplate" x:DataType="vm:JournalEntryViewModel">
+            <Button
+                Padding="8,8,12,8"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
+                Background="Transparent"
+                BorderThickness="0"
+                Command="{x:Bind OpenCommand, Mode=OneWay}"
+                CommandParameter="{x:Bind}">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontFamily="{StaticResource JournalFontFamily}"
+                            FontSize="22"
+                            Text="{x:Bind DayText, Mode=OneWay}" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            CharacterSpacing="80"
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind MonthText, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="2">
+                        <TextBlock
+                            FontFamily="{StaticResource JournalFontFamily}"
+                            FontSize="16"
+                            Text="{x:Bind Title, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            MaxLines="1"
+                            Text="{x:Bind Snippet, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind Snippet, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Grid.Column="2"
+                        Margin="0,2,0,0"
+                        VerticalAlignment="Top"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Text="{x:Bind SavedText, Mode=OneWay}" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid
+        Margin="0,8,0,0"
+        Padding="16"
+        Background="{ThemeResource ExpanderHeaderBackground}"
+        BorderBrush="{ThemeResource ExpanderHeaderBorderBrush}"
+        BorderThickness="{ThemeResource ExpanderHeaderBorderThickness}"
+        CornerRadius="{ThemeResource ControlCornerRadius}"
+        RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!--  Header, lifted for the same optical alignment as the Quick access widget  -->
+        <Grid Grid.Row="0" Margin="0,-4,0,0">
+            <TextBlock
+                VerticalAlignment="Center"
+                FontWeight="Medium"
+                Text="{x:Bind ViewModel.Title, Mode=OneWay}" />
+
+            <StackPanel
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="2">
+                <Button
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{l:ResourceString Rid=NewEntry}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Command="{x:Bind ViewModel.NewEntryCommand, Mode=OneWay}"
+                    IsEnabled="{x:Bind ViewModel.IsReadOnly, Mode=OneWay, Converter={StaticResource BoolInvertConverter}}"
+                    ToolTipService.ToolTip="{l:ResourceString Rid=NewEntry}"
+                    Visibility="{x:Bind ViewModel.IsConfigured, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <FontIcon FontSize="15" Glyph="&#xE710;" />
+                </Button>
+                <Button
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="{l:ResourceString Rid=OpenJournal}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Command="{x:Bind ViewModel.OpenJournalCommand, Mode=OneWay}"
+                    ToolTipService.ToolTip="{l:ResourceString Rid=OpenJournal}">
+                    <FontIcon FontSize="14" Glyph="&#xE2B4;" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!--  Recent entries  -->
+        <ItemsRepeater
+            Grid.Row="1"
+            Margin="-8,0,-8,0"
+            ItemTemplate="{StaticResource RecentEntryTemplate}"
+            ItemsSource="{x:Bind ViewModel.RecentEntries, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.RecentEntries.Count, Mode=OneWay, Converter={StaticResource CountToVisibilityConverter}}">
+            <ItemsRepeater.Layout>
+                <StackLayout Spacing="2" />
+            </ItemsRepeater.Layout>
+        </ItemsRepeater>
+
+        <!--  Not set up yet  -->
+        <Grid
+            Grid.Row="1"
+            MinHeight="104"
+            Visibility="{x:Bind ViewModel.IsSetupVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel
+                MaxWidth="420"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource JournalFontFamily}"
+                    FontSize="18"
+                    Text="{l:ResourceString Rid=JournalSetupTitle}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <Button
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.OpenJournalCommand, Mode=OneWay}"
+                    Content="{l:ResourceString Rid=SetUpJournal}"
+                    Style="{ThemeResource AccentButtonStyle}" />
+            </StackPanel>
+        </Grid>
+
+        <!--  Set up, but nothing written yet  -->
+        <Grid
+            Grid.Row="1"
+            MinHeight="104"
+            Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource JournalFontFamily}"
+                    FontSize="18"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{l:ResourceString Rid=JournalNoEntries}" />
+                <Button
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.NewEntryCommand, Mode=OneWay}"
+                    Content="{l:ResourceString Rid=WriteFirstEntry}"
+                    IsEnabled="{x:Bind ViewModel.IsReadOnly, Mode=OneWay, Converter={StaticResource BoolInvertConverter}}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
