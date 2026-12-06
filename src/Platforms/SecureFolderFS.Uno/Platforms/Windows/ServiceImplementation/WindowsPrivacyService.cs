@@ -1,7 +1,10 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SecureFolderFS.Sdk.Services;
+using SecureFolderFS.Storage.VirtualFileSystem;
+using SecureFolderFS.Uno.Helpers;
 
 namespace SecureFolderFS.Uno.Platforms.Windows.ServiceImplementation
 {
@@ -11,19 +14,30 @@ namespace SecureFolderFS.Uno.Platforms.Windows.ServiceImplementation
         /// <inheritdoc/>
         public async Task<bool> ClearTracesAsync(CancellationToken cancellationToken = default)
         {
-            await Task.CompletedTask;
-
+            var success = true;
             try
             {
                 // Clear Windows Recent Items (Jump Lists and Recent folder)
                 ClearRecentDocuments();
-
-                return true;
             }
             catch (Exception)
             {
-                return false;
+                success = false;
             }
+
+            // Wipe the WebDAV redirector file cache, which may hold plaintext copies of vault files.
+            // Skip it while a WebDAV vault is mounted - the redirector may still be using its cached files
+            // and the cache can be wiped once all WebDAV vaults are locked
+            if (IsWebDavVaultMounted())
+                return false;
+
+            success &= await WebDavRedirectorHelpers.TryClearFileCacheAsync();
+            return success;
+        }
+
+        private static bool IsWebDavVaultMounted()
+        {
+            return FileSystemManager.Instance.FileSystems.Any(x => x.FileSystemName == Core.WebDav.Constants.FileSystem.FS_NAME);
         }
 
         /// <summary>

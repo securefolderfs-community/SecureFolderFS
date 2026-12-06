@@ -25,6 +25,8 @@ namespace SecureFolderFS.Uno.Dialogs
         public PaymentDialog()
         {
             InitializeComponent();
+
+            DeviceLinkFeatureTile.Visibility = FeatureFlags.IsDeviceLinkEnabled ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <inheritdoc/>

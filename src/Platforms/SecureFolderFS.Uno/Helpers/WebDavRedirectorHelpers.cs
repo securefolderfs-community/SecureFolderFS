@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 #if WINDOWS
 using System.Diagnostics;
+using System.IO;
 using Microsoft.Win32;
 #endif
 
@@ -21,6 +22,10 @@ namespace SecureFolderFS.Uno.Helpers
         private const uint DEFAULT_FILE_SIZE_LIMIT = 50_000_000u;
         private const string WEBCLIENT_PARAMETERS_KEY = @"SYSTEM\CurrentControlSet\Services\WebClient\Parameters";
         private const string FILE_SIZE_LIMIT_VALUE = "FileSizeLimitInBytes";
+
+        // The WebClient service runs as LocalService and keeps local copies of transferred files here.
+        // These are plaintext copies of vault contents and are not always removed by Windows (cryptomator/cryptomator#67)
+        private const string WEBCLIENT_FILE_CACHE_PATH = @"ServiceProfiles\LocalService\AppData\Local\Temp\TfsStore\Tfs_DAV";
 #endif
 
         /// <summary>
@@ -35,8 +40,8 @@ namespace SecureFolderFS.Uno.Helpers
                 using var parametersKey = Registry.LocalMachine.OpenSubKey(WEBCLIENT_PARAMETERS_KEY);
                 return parametersKey?.GetValue(FILE_SIZE_LIMIT_VALUE) switch
                 {
-                    int value when value < 0 => null,
-                    int value => value > 0 ? unchecked((uint)value) : null,
+                    // REG_DWORD is read back as a signed int, so the maximum (0xFFFFFFFF) shows up as -1
+                    int value => value != 0 ? unchecked((uint)value) : null,
 
                     // The WebDAV redirector falls back to the default limit when the value is not present
                     null => DEFAULT_FILE_SIZE_LIMIT,
@@ -79,6 +84,49 @@ namespace SecureFolderFS.Uno.Helpers
 
                 await process.WaitForExitAsync();
                 return process.ExitCode == 0;
+            }
+            catch (Exception)
+            {
+                // The user most likely declined the elevation prompt
+                return false;
+            }
+#else
+            return await Task.FromResult(false);
+#endif
+        }
+
+        /// <summary>
+        /// Attempts to wipe the local file cache of the WebDAV redirector (WebClient service).
+        /// </summary>
+        /// <remarks>
+        /// The cache lives in the LocalService profile, so deleting it requires elevation.
+        /// Only the contents of the cache folder are removed. Files that are still in use by the WebClient service are skipped.
+        /// This should not be called while a WebDAV vault is mounted, as the redirector may still reference its cached files.
+        /// </remarks>
+        /// <returns>A <see cref="Task"/> that represents the asynchronous operation. Value is true if the cache was wiped, otherwise false.</returns>
+        public static async Task<bool> TryClearFileCacheAsync()
+        {
+#if WINDOWS
+            try
+            {
+                var cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), WEBCLIENT_FILE_CACHE_PATH);
+
+                // The folder itself is kept, since the WebClient service expects it to exist.
+                // 'if exist' guards against the cache never having been created (WebDAV not used yet)
+                using var process = Process.Start(new ProcessStartInfo()
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/d /c if exist \"{cachePath}\" (del /f /s /q \"{cachePath}\\*\" & for /d %i in (\"{cachePath}\\*\") do @rd /s /q \"%i\")",
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                });
+
+                if (process is null)
+                    return false;
+
+                await process.WaitForExitAsync();
+                return true;
             }
             catch (Exception)
             {

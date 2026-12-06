@@ -45,7 +45,8 @@ namespace SecureFolderFS.Uno.Platforms.Desktop.ServiceImplementation
             yield return new KeyFileCreationViewModel(vaultId) { Icon = new ImageGlyph("\uE8D7") };
 
             // Device Link
-            yield return new DeviceLinkCreationViewModel(vaultFolder, vaultId) { Icon = new ImageGlyph("\uE8EA") };
+            if (FeatureFlags.IsDeviceLinkEnabled)
+                yield return new DeviceLinkCreationViewModel(vaultFolder, vaultId) { Icon = new ImageGlyph("\uE8EA") };
 
             await Task.CompletedTask;
         }

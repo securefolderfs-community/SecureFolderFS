@@ -207,6 +207,7 @@
                         Glyph="&#xE8F1;" />
 
                     <uc:FeatureTile
+                        x:Name="DeviceLinkFeatureTile"
                         Title="{l:ResourceString Rid=PlusDeviceLink}"
                         Description="{l:ResourceString Rid=PlusDeviceLinkDescription}"
                         Glyph="&#xE8EA;" />
