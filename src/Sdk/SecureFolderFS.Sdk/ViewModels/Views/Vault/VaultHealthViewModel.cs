@@ -25,7 +25,7 @@ using SecureFolderFS.Storage.Scanners;
 namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
 {
     [Bindable(true)]
-    [Inject<IVaultHealthService>, Inject<IVaultService>, Inject<IFileExplorerService>]
+    [Inject<IVaultHealthService>, Inject<IVaultService>, Inject<IFileExplorerService>, Inject<IOverlayService>]
     public sealed partial class VaultHealthViewModel : ObservableObject, IProgress<double>, IProgress<TotalProgress>, INotifyStateChanged, IViewable, IAsyncInitialize, IDisposable
     {
         private CancellationTokenSource? _cts;

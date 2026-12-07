@@ -18,6 +18,7 @@ using SecureFolderFS.Sdk.ViewModels.Views.Vault;
 using SecureFolderFS.Shared;
 using SecureFolderFS.Shared.ComponentModel;
 using SecureFolderFS.Shared.Extensions;
+using SecureFolderFS.Shared.Helpers;
 using SecureFolderFS.Storage.SystemStorageEx;
 using SecureFolderFS.UI.Utils;
 
@@ -96,11 +97,11 @@ namespace SecureFolderFS.Uno.Views.Vault
                     return;
 
                 var itemPath = item.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var vaultFolderId = ViewModel.VaultViewModel.VaultModel.VaultFolder.Id.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var virtualizedRootId = storageRoot.VirtualizedRoot.Id.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var vaultFolderId = ViewModel.VaultViewModel.VaultModel.VaultFolder.Id;
+                var virtualizedRootId = storageRoot.VirtualizedRoot.Id;
 
                 IStorable? ciphertextItem = null;
-                if (itemPath.Contains(vaultFolderId))
+                if (SystemPathHelpers.TryGetRelativePath(vaultFolderId, itemPath, out _))
                 {
                     // Ciphertext path
                     ciphertextItem = item switch
@@ -110,10 +111,8 @@ namespace SecureFolderFS.Uno.Views.Vault
                         _ => null
                     };
                 }
-                else if (itemPath.Contains(virtualizedRootId))
+                else if (SystemPathHelpers.TryGetRelativePath(virtualizedRootId, itemPath, out var relativePath) && relativePath != ".")
                 {
-                    var pathRoot = Path.GetPathRoot(itemPath) ?? string.Empty;
-                    var relativePath = $"{Path.DirectorySeparatorChar}{itemPath.Replace(pathRoot, string.Empty)}";
                     ciphertextItem = await storageRoot.PlaintextRoot.GetItemByRelativePathAsync(relativePath) switch
                     {
                         IWrapper<IFile> fileWrapper => fileWrapper.Inner,
