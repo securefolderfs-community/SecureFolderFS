@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using Miscreant;
 
 namespace SecureFolderFS.Core.Cryptography.Cipher
@@ -8,23 +9,37 @@ namespace SecureFolderFS.Core.Cryptography.Cipher
     {
         private readonly Aead _aesCmacSiv;
 
-        private AesSiv256(Aead aesCmacSiv)
+        /// <summary>
+        /// Holds the concatenated DEK and MAC key.
+        /// </summary>
+        private readonly byte[] _longKey;
+
+        private AesSiv256(Aead aesCmacSiv, byte[] longKey)
         {
             _aesCmacSiv = aesCmacSiv;
+            _longKey = longKey;
         }
 
         public static AesSiv256 CreateInstance(ReadOnlySpan<byte> dekKey, ReadOnlySpan<byte> macKey)
         {
             // The longKey will be split into two keys - one for S2V and the other one for CTR
-            var longKey = new byte[dekKey.Length + macKey.Length];
-            var longKeySpan = longKey.AsSpan();
+            var longKey = GC.AllocateArray<byte>(dekKey.Length + macKey.Length, pinned: true);
+            try
+            {
+                var longKeySpan = longKey.AsSpan();
 
-            // Copy keys
-            dekKey.CopyTo(longKeySpan);
-            macKey.CopyTo(longKeySpan.Slice(dekKey.Length));
+                // Copy keys
+                dekKey.CopyTo(longKeySpan);
+                macKey.CopyTo(longKeySpan.Slice(dekKey.Length));
 
-            var aesCmacSiv = Aead.CreateAesCmacSiv(longKey);
-            return new AesSiv256(aesCmacSiv);
+                var aesCmacSiv = Aead.CreateAesCmacSiv(longKey);
+                return new AesSiv256(aesCmacSiv, longKey);
+            }
+            catch (Exception)
+            {
+                CryptographicOperations.ZeroMemory(longKey);
+                throw;
+            }
         }
 
         [MethodImpl(MethodImplOptions.Synchronized)]
@@ -50,6 +65,11 @@ namespace SecureFolderFS.Core.Cryptography.Cipher
             {
                 // TODO: Investigate. Sometimes an exception is thrown when disposing the Aead instance
                 _ = ex;
+            }
+            finally
+            {
+                // Zero the master key material last, so the AEAD is torn down before its key disappears
+                CryptographicOperations.ZeroMemory(_longKey);
             }
         }
     }
