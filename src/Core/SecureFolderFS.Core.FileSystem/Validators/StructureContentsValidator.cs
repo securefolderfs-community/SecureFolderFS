@@ -36,10 +36,24 @@ namespace SecureFolderFS.Core.FileSystem.Validators
             var folderResult = await _folderValidator.ValidateResultAsync(scannedFolder, cancellationToken).ConfigureAwait(false);
             reporter?.Report(folderResult);
 
+            try
+            {
+                await ValidateItemsAsync(scannedFolder, folderResult, reporter, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                reporter?.Report(Result<IStorable>.Failure(scannedFolder, ex));
+            }
+
+            return folderResult;
+        }
+
+        private async Task ValidateItemsAsync(IFolder scannedFolder, IResult folderResult, IProgress<IResult>? reporter, CancellationToken cancellationToken)
+        {
             await foreach (var item in scannedFolder.GetItemsAsync(StorableType.All, cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (PathHelpers.IsCoreName(item.Name))
+                if (PathHelpers.IsCoreName(item.Name) || PathHelpers.IsSystemMetadataName(item.Name))
                     continue;
 
                 switch (item)
@@ -53,8 +67,9 @@ namespace SecureFolderFS.Core.FileSystem.Validators
 
                         if (!fileResult.Successful && !nameResult.Successful)
                         {
-                            // Both have failed, report aggregated failure
-                            reporter?.Report(Result<(IResult, IResult)>.Failure((fileResult, nameResult)));
+                            // Both have failed, report both failures
+                            reporter?.Report(fileResult);
+                            reporter?.Report(nameResult);
                         }
                         else if (!fileResult.Successful)
                         {
@@ -87,8 +102,6 @@ namespace SecureFolderFS.Core.FileSystem.Validators
                     }
                 }
             }
-
-            return folderResult;
         }
     }
 }

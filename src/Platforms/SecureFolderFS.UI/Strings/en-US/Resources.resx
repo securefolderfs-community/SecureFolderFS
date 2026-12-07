@@ -1109,6 +1109,18 @@
   <data name="FileHeaderCorrupted" xml:space="preserve">
       <value>File header is corrupted and the file will be deleted</value>
   </data>
+  <data name="HealthItemSkipped" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="HealthItemSkippedDescription" xml:space="preserve">
+    <value>This item could not be checked. Close any apps that use it and scan again</value>
+  </data>
+  <data name="HealthFolderNotInVault" xml:space="preserve">
+    <value>Folder is not in this vault</value>
+  </data>
+  <data name="HealthFolderNotInVaultDescription" xml:space="preserve">
+    <value>Choose a folder on the vault's drive, or inside the vault's content folder</value>
+  </data>
   <data name="DeviceLink" xml:space="preserve">
       <value>Device Link</value>
   </data>

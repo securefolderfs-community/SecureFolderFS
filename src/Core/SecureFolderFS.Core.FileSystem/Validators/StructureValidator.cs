@@ -37,13 +37,22 @@ namespace SecureFolderFS.Core.FileSystem.Validators
             if (!folderResult.Successful)
                 return folderResult;
 
-            await foreach (var item in scannedFolder.GetItemsAsync(StorableType.All, cancellationToken).ConfigureAwait(false))
+            try
             {
-                if (PathHelpers.IsCoreName(item.Name))
-                    continue;
+                await foreach (var item in scannedFolder.GetItemsAsync(StorableType.All, cancellationToken).ConfigureAwait(false))
+                {
+                    if (PathHelpers.IsCoreName(item.Name) || PathHelpers.IsSystemMetadataName(item.Name))
+                        continue;
 
-                var nameResult = await ValidateNameResultAsync(item, cancellationToken).ConfigureAwait(false);
-                reporter?.Report(nameResult);
+                    var nameResult = await ValidateNameResultAsync(item, cancellationToken).ConfigureAwait(false);
+                    reporter?.Report(nameResult);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var result = Result<IStorable>.Failure(scannedFolder, ex);
+                reporter?.Report(result);
+                return result;
             }
 
             return Result.Success;

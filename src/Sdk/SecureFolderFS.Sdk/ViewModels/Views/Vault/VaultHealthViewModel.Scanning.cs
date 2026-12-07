@@ -8,8 +8,10 @@ using SecureFolderFS.Sdk.Enums;
 using SecureFolderFS.Sdk.EventArguments;
 using SecureFolderFS.Sdk.Extensions;
 using SecureFolderFS.Sdk.Models;
+using SecureFolderFS.Sdk.ViewModels.Views.Overlays;
 using SecureFolderFS.Shared.ComponentModel;
 using SecureFolderFS.Shared.Extensions;
+using SecureFolderFS.Shared.Helpers;
 
 namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
 {
@@ -54,27 +56,30 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
             if (pickedFolder is null)
                 return;
 
-            if (pickedFolder.Id.StartsWith(_unlockedVaultViewModel.StorageRoot.VirtualizedRoot.Id))
+            if (SystemPathHelpers.TryGetRelativePath(_unlockedVaultViewModel.StorageRoot.VirtualizedRoot.Id, pickedFolder.Id, out var relativePath))
             {
                 // The folder is in the virtual storage directory. Get the ciphertext equivalent
+                if (relativePath == ".")
+                {
+                    pickedFolder = _contentFolder;
+                }
+                else
+                {
+                    var plaintextRelativeFolder = await _unlockedVaultViewModel.StorageRoot.PlaintextRoot.GetItemByRelativePathAsync(relativePath, cancellationToken) as IFolder;
+                    if (plaintextRelativeFolder is not IWrapper<IFolder> { Inner: { } relativeCiphertextFolder })
+                    {
+                        await ShowFolderNotInVaultAsync();
+                        return;
+                    }
 
-                // Get the relative plaintext item
-                var relativePath = Path.GetRelativePath(_unlockedVaultViewModel.StorageRoot.VirtualizedRoot.Id, pickedFolder.Id);
-                var plaintextRelativeFolder = await _unlockedVaultViewModel.StorageRoot.PlaintextRoot.GetItemByRelativePathAsync(relativePath, cancellationToken) as IFolder;
-                if (plaintextRelativeFolder is not IWrapper<IFolder> { Inner: { } relativeCiphertextFolder })
-                    return;
-
-                pickedFolder = relativeCiphertextFolder;
+                    pickedFolder = relativeCiphertextFolder;
+                }
             }
-            else
+            else if (!SystemPathHelpers.TryGetRelativePath(_contentFolder.Id, pickedFolder.Id, out _))
             {
-                // The picked folder is a ciphertext directory. Ensure it's within the vault's content folder
-
-                // Verify the picked folder is within the vault's content folder
-                var contentFolderId = _contentFolder.Id.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var pickedFolderId = pickedFolder.Id.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (!pickedFolderId.StartsWith(contentFolderId, StringComparison.OrdinalIgnoreCase))
-                    return;
+                // The picked folder is a ciphertext directory outside of the vault's content folder
+                await ShowFolderNotInVaultAsync();
+                return;
             }
 
             // Set IsProgressing status
@@ -109,6 +114,16 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
             await Task.Yield();
         }
 
+        private async Task ShowFolderNotInVaultAsync()
+        {
+            await OverlayService.ShowAsync(new MessageOverlayViewModel()
+            {
+                Title = "HealthFolderNotInVault".ToLocalized(),
+                Message = "HealthFolderNotInVaultDescription".ToLocalized(),
+                SecondaryText = "Close".ToLocalized()
+            });
+        }
+
         [RelayCommand]
         private void CancelScanning()
         {
@@ -124,9 +139,20 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
 
         private async Task ScanAsync(IHealthModel healthModel, bool includeFileContents, CancellationToken cancellationToken)
         {
-            // Begin scanning
-            StateChanged?.Invoke(this, new ScanningStartedEventArgs());
-            await healthModel.ScanAsync(includeFileContents, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                // Begin scanning
+                StateChanged?.Invoke(this, new ScanningStartedEventArgs());
+                await healthModel.ScanAsync(includeFileContents, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _ = ex;
+            }
 
             // Finish scanning
             EndScanning();

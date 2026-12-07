@@ -36,6 +36,7 @@ namespace SecureFolderFS.UI.ServiceImplementation
                 {
                     EndOfStreamException => new HealthDirectoryIssueViewModel(storable, result, "InvalidDirectoryId".ToLocalized()) { ErrorMessage = "RegenerateInvalidDirectoryId".ToLocalized() }.WithInitAsync(),
                     FileNotFoundException => new HealthDirectoryIssueViewModel(storable, result, "MissingDirectoryId".ToLocalized()) { ErrorMessage = "RegenerateMissingDirectoryId".ToLocalized() }.WithInitAsync(),
+                    UnauthorizedAccessException or IOException => GetSkipped(),
                     { } ex => GetDefault(ex),
                     _ => GetDefault(aggregate)
                 },
@@ -43,8 +44,14 @@ namespace SecureFolderFS.UI.ServiceImplementation
                 FileHeaderCorruptedException => new HealthFileDataIssueViewModel(storable, result, "IrrecoverableFile".ToLocalized(), isRecoverable: false) { ErrorMessage = "FileHeaderCorrupted".ToLocalized() },
                 FileChunksCorruptedException chunksEx => new HealthFileDataIssueViewModel(storable, result, "CorruptedFileChunks".ToLocalized(), chunksEx.CorruptedChunks, isRecoverable: true) { ErrorMessage = "FileHasCorruptedChunks".ToLocalized(chunksEx.CorruptedChunks.Count) },
                 CryptographicException => new HealthFileDataIssueViewModel(storable, result, "InvalidFileContents".ToLocalized()) { ErrorMessage = "RegenerateFileContents".ToLocalized() },
+                UnauthorizedAccessException or IOException and not EndOfStreamException => GetSkipped(),
                 { } ex => GetDefault(ex)
             };
+
+            HealthIssueViewModel GetSkipped()
+            {
+                return new HealthIssueViewModel(storable, result, "HealthItemSkipped".ToLocalized()) { ErrorMessage = "HealthItemSkippedDescription".ToLocalized() };
+            }
 
             HealthIssueViewModel GetDefault(Exception ex)
             {
