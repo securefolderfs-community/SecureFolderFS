@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -28,9 +29,13 @@ namespace SecureFolderFS.Shared.SecureStore
         // Maximum key size for stack allocation (256 bytes = 2048 bits, covers most crypto keys)
         private const int MAX_STACK_ALLOC_SIZE = 256;
 
+        // Page locks are not reference-counted by the OS, so count how many buffers use each locked page
+        private static readonly Dictionary<nint, int> LockedPages = new();
+
         private readonly byte[] _obfuscatedKey;
         private readonly byte[]? _xorMask;
-        private readonly bool _isMemoryLocked;
+        private readonly bool _isKeyLocked;
+        private readonly bool _isMaskLocked;
         private bool _disposed;
 
         /// <inheritdoc/>
@@ -52,7 +57,8 @@ namespace SecureFolderFS.Shared.SecureStore
                 _xorMask = GC.AllocateArray<byte>(key.Length, pinned: true);
                 RandomNumberGenerator.Fill(_xorMask);
 
-                _isMemoryLocked = TryLockMemory(_obfuscatedKey) && TryLockMemory(_xorMask);
+                _isKeyLocked = TryLockMemory(_obfuscatedKey);
+                _isMaskLocked = TryLockMemory(_xorMask);
 
                 // XOR the key with mask and store
                 XorBytes(key.AsSpan(), _xorMask.AsSpan(), _obfuscatedKey.AsSpan());
@@ -81,7 +87,7 @@ namespace SecureFolderFS.Shared.SecureStore
             ObjectDisposedException.ThrowIf(_disposed, this);
             ArgumentNullException.ThrowIfNull(keyAction);
 
-            if (!UseCoreMemoryProtection || _xorMask is null)
+            if (_xorMask is null)
             {
                 // Fast path: no obfuscation, just use the key directly
                 keyAction(_obfuscatedKey.AsSpan());
@@ -125,7 +131,7 @@ namespace SecureFolderFS.Shared.SecureStore
             ObjectDisposedException.ThrowIf(_disposed, this);
             ArgumentNullException.ThrowIfNull(keyAction);
 
-            if (!UseCoreMemoryProtection || _xorMask is null)
+            if (_xorMask is null)
             {
                 // Fast path: no obfuscation, just use the key directly
                 keyAction(_obfuscatedKey.AsSpan(), state);
@@ -169,7 +175,7 @@ namespace SecureFolderFS.Shared.SecureStore
             ObjectDisposedException.ThrowIf(_disposed, this);
             ArgumentNullException.ThrowIfNull(keyAction);
 
-            if (!UseCoreMemoryProtection || _xorMask is null)
+            if (_xorMask is null)
             {
                 // Fast path: no obfuscation, just use the key directly
                 return keyAction(_obfuscatedKey.AsSpan());
@@ -212,7 +218,7 @@ namespace SecureFolderFS.Shared.SecureStore
             ObjectDisposedException.ThrowIf(_disposed, this);
             ArgumentNullException.ThrowIfNull(keyAction);
 
-            if (!UseCoreMemoryProtection || _xorMask is null)
+            if (_xorMask is null)
             {
                 // Fast path: no obfuscation, just use the key directly
                 return keyAction(_obfuscatedKey.AsSpan(), state);
@@ -276,19 +282,15 @@ namespace SecureFolderFS.Shared.SecureStore
             if (_xorMask is not null)
                 CryptographicOperations.ZeroMemory(_xorMask);
 
-            if (UseCoreMemoryProtection)
-            {
-                // Unlock memory pages if they were locked
-                if (_isMemoryLocked)
-                {
-                    TryUnlockMemory(_obfuscatedKey);
-                    if (_xorMask is not null)
-                        TryUnlockMemory(_xorMask);
-                }
+            // Unlock memory pages if they were locked
+            if (_isKeyLocked)
+                TryUnlockMemory(_obfuscatedKey);
 
-                // Note: Arrays allocated with GC.AllocateArray(pinned: true) are on the POH
-                // They don't need explicit unpinning - they're freed when GC collects them
-            }
+            if (_isMaskLocked && _xorMask is not null)
+                TryUnlockMemory(_xorMask);
+
+            // Note: Arrays allocated with GC.AllocateArray(pinned: true) are on the POH
+            // They don't need explicit unpinning - they're freed when GC collects them
         }
 
         /// <summary>
@@ -354,44 +356,71 @@ namespace SecureFolderFS.Shared.SecureStore
         /// Attempts to lock memory pages to prevent them from being swapped to disk.
         /// This protects against cold boot attacks and forensic recovery from swap files.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool TryLockMemory(byte[] buffer)
+        private static unsafe bool TryLockMemory(byte[] buffer)
         {
-            if (!UseCoreMemoryProtection || buffer.Length == 0)
+            if (buffer.Length == 0)
                 return false;
 
             try
             {
-                if (OperatingSystem.IsWindows())
-                    return TryLockMemoryWindows(buffer);
+                fixed (byte* ptr = buffer)
+                {
+                    var (firstPage, pageCount, pageSize) = GetPages((nint)ptr, buffer.Length);
+                    lock (LockedPages)
+                    {
+                        if (!LockRange(firstPage, (nuint)(pageCount * pageSize)))
+                            return false;
 
-                if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-                    return TryLockMemoryUnix(buffer);
+                        for (var i = 0; i < pageCount; i++)
+                        {
+                            var page = firstPage + (i * pageSize);
+                            LockedPages[page] = LockedPages.GetValueOrDefault(page) + 1;
+                        }
+
+                        return true;
+                    }
+                }
             }
             catch
             {
                 // Silently fail - memory locking is a best-effort security enhancement
                 // The application should still work without it (e.g., insufficient privileges)
+                return false;
             }
-
-            return false;
         }
 
         /// <summary>
         /// Attempts to unlock previously locked memory pages.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void TryUnlockMemory(byte[] buffer)
+        private static unsafe void TryUnlockMemory(byte[] buffer)
         {
-            if (!UseCoreMemoryProtection || buffer.Length == 0)
+            if (buffer.Length == 0)
                 return;
 
             try
             {
-                if (OperatingSystem.IsWindows())
-                    TryUnlockMemoryWindows(buffer);
-                else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-                    TryUnlockMemoryUnix(buffer);
+                fixed (byte* ptr = buffer)
+                {
+                    var (firstPage, pageCount, pageSize) = GetPages((nint)ptr, buffer.Length);
+                    lock (LockedPages)
+                    {
+                        for (var i = 0; i < pageCount; i++)
+                        {
+                            var page = firstPage + (i * pageSize);
+                            if (!LockedPages.TryGetValue(page, out var count))
+                                continue;
+
+                            if (count > 1)
+                            {
+                                LockedPages[page] = count - 1;
+                                continue;
+                            }
+
+                            LockedPages.Remove(page);
+                            UnlockRange(page, (nuint)pageSize);
+                        }
+                    }
+                }
             }
             catch
             {
@@ -399,26 +428,47 @@ namespace SecureFolderFS.Shared.SecureStore
             }
         }
 
+        private static (nint FirstPage, int PageCount, int PageSize) GetPages(nint address, int length)
+        {
+            var pageSize = Environment.SystemPageSize;
+            var firstPage = address - (address % pageSize);
+            var lastPage = (address + length - 1) - ((address + length - 1) % pageSize);
+
+            return (firstPage, (int)((lastPage - firstPage) / pageSize) + 1, pageSize);
+        }
+
+        private static bool LockRange(nint address, nuint length)
+        {
+            if (OperatingSystem.IsWindows())
+                return LockRangeWindows(address, length);
+
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+                return LockRangeUnix(address, length);
+
+            return false;
+        }
+
+        private static void UnlockRange(nint address, nuint length)
+        {
+            if (OperatingSystem.IsWindows())
+                UnlockRangeWindows(address, length);
+            else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+                UnlockRangeUnix(address, length);
+        }
+
         #region Windows Memory Locking
 
         [SupportedOSPlatform("windows")]
-        private static unsafe bool TryLockMemoryWindows(byte[] buffer)
+        private static bool LockRangeWindows(nint address, nuint length)
         {
             // VirtualLock prevents pages from being swapped to the pagefile
-            // The buffer is already pinned (allocated on POH), so we can safely get its address
-            fixed (byte* ptr = buffer)
-            {
-                return UnsafeNative.VirtualLock((nint)ptr, (nuint)buffer.Length);
-            }
+            return UnsafeNative.VirtualLock(address, length);
         }
 
         [SupportedOSPlatform("windows")]
-        private static unsafe bool TryUnlockMemoryWindows(byte[] buffer)
+        private static bool UnlockRangeWindows(nint address, nuint length)
         {
-            fixed (byte* ptr = buffer)
-            {
-                return UnsafeNative.VirtualUnlock((nint)ptr, (nuint)buffer.Length);
-            }
+            return UnsafeNative.VirtualUnlock(address, length);
         }
 
         #endregion
@@ -427,24 +477,17 @@ namespace SecureFolderFS.Shared.SecureStore
 
         [SupportedOSPlatform("linux")]
         [SupportedOSPlatform("macos")]
-        private static unsafe bool TryLockMemoryUnix(byte[] buffer)
+        private static bool LockRangeUnix(nint address, nuint length)
         {
             // mlock prevents pages from being swapped out
-            // The buffer is already pinned (allocated on POH), so we can safely get its address
-            fixed (byte* ptr = buffer)
-            {
-                return UnsafeNative.mlock((nint)ptr, (nuint)buffer.Length) == 0;
-            }
+            return UnsafeNative.mlock(address, length) == 0;
         }
 
         [SupportedOSPlatform("linux")]
         [SupportedOSPlatform("macos")]
-        private static unsafe bool TryUnlockMemoryUnix(byte[] buffer)
+        private static bool UnlockRangeUnix(nint address, nuint length)
         {
-            fixed (byte* ptr = buffer)
-            {
-                return UnsafeNative.munlock((nint)ptr, (nuint)buffer.Length) == 0;
-            }
+            return UnsafeNative.munlock(address, length) == 0;
         }
 
         #endregion
