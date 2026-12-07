@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Resources;
+using System.Threading;
 using System.Threading.Tasks;
 using SecureFolderFS.Sdk.Services;
 using SecureFolderFS.Sdk.Services.Settings;
@@ -43,7 +44,11 @@ namespace SecureFolderFS.UI.ServiceImplementation
 
         protected IAppSettings AppSettings { get; } = DI.Service<ISettingsService>().AppSettings;
 
-        protected virtual ResourceManager ResourceManager { get; }
+        protected virtual ResourceManager ResourceManager
+        {
+            get => LazyInitializer.EnsureInitialized(ref field,
+                () => new($"SecureFolderFS.UI.Strings.{GetLanguageString(CurrentCulture)}.Resources", typeof(UI.Constants).Assembly));
+        }
 
         /// <inheritdoc/>
         public CultureInfo CurrentCulture { get; protected set; }
@@ -55,7 +60,6 @@ namespace SecureFolderFS.UI.ServiceImplementation
         {
             AppLanguages = GetAppLanguages().ToImmutableList();
             CurrentCulture = GetCurrentCulture();
-            ResourceManager = new($"SecureFolderFS.UI.Strings.{GetLanguageString(CurrentCulture)}.Resources", typeof(UI.Constants).Assembly);
         }
 
         /// <inheritdoc/>

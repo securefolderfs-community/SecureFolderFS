@@ -6,6 +6,7 @@ using SecureFolderFS.Sdk.AppModels;
 using SecureFolderFS.Sdk.Services;
 using SecureFolderFS.Sdk.ViewModels.Views.Root;
 using SecureFolderFS.Shared;
+using SecureFolderFS.Shared.Extensions;
 using SecureFolderFS.Shared.Helpers;
 using SecureFolderFS.UI.Helpers;
 
@@ -83,11 +84,22 @@ namespace SecureFolderFS.Maui
             // Register IoC
             DI.Default.SetServiceProvider(ServiceProvider);
 
+            // Load settings before they are read or saved
+            var settingsService = DI.Service<ISettingsService>();
+            await settingsService.TryInitAsync();
+
             // Determine app language
             await SafetyHelpers.NoFailureAsync(async () =>
             {
                 if (!Preferences.Default.ContainsKey("IsAppLanguageDetected"))
                 {
+                    // Skip detection if a language was already chosen
+                    if (!string.IsNullOrEmpty(settingsService.AppSettings.AppLanguage))
+                    {
+                        Preferences.Default.Set("IsAppLanguageDetected", true);
+                        return;
+                    }
+
                     // Check the current system language and find it in AppLanguages
                     // If it doesn't exist, use en-US
                     var localizationService = DI.Service<ILocalizationService>();

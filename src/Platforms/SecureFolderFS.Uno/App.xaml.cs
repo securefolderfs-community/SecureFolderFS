@@ -121,11 +121,22 @@ namespace SecureFolderFS.Uno
             // Register IoC
             DI.Default.SetServiceProvider(ServiceProvider);
 
+            // Load settings before they are read or saved
+            var settingsService = DI.Service<ISettingsService>();
+            await settingsService.TryInitAsync();
+
             // Determine app language
             await SafetyHelpers.NoFailureAsync(async () =>
             {
                 if (!ApplicationData.Current.LocalSettings.Values.ContainsKey("IsAppLanguageDetected"))
                 {
+                    // Skip detection if a language was already chosen
+                    if (!string.IsNullOrEmpty(settingsService.AppSettings.AppLanguage))
+                    {
+                        ApplicationData.Current.LocalSettings.Values["IsAppLanguageDetected"] = true;
+                        return;
+                    }
+
                     // Check the current system language and find it in AppLanguages
                     // If it doesn't exist, use en-US
                     var localizationService = DI.Service<ILocalizationService>();
@@ -204,7 +215,11 @@ namespace SecureFolderFS.Uno
         /// </summary>
         public async Task OnActivatedAsync(AppActivationArguments args)
         {
-            if (args.Kind == ExtendedActivationKind.File)
+            if (args.Kind == ExtendedActivationKind.Launch)
+            {
+                ShowMainWindow();
+            }
+            else if (args.Kind == ExtendedActivationKind.File)
             {
                 if (args.Data is not IFileActivatedEventArgs fileArgs)
                     return;
@@ -222,6 +237,21 @@ namespace SecureFolderFS.Uno
 
                 await HandleUriActivationAsync(protocolArgs.Uri);
             }
+        }
+
+        private void ShowMainWindow()
+        {
+            if (MainWindow is not { } mainWindow)
+                return;
+
+            // Activation events are raised on a background thread
+            mainWindow.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (mainWindow.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
+                    presenter.Restore();
+
+                mainWindow.Activate();
+            });
         }
 
         /// <summary>
