@@ -60,11 +60,7 @@ namespace SecureFolderFS.Core.FileSystem.Validators
             if (!string.IsNullOrEmpty(decryptedName))
                 return decryptedName;
 
-            // We want to suppress failures that might be raised when the Directory ID file is not found.
-            // This case should be already handled in the folder validator
-
-            // Return an empty string to prevent raising exceptions due to the name being null
-            return string.Empty;
+            return null;
         }
     }
 }
