@@ -166,6 +166,73 @@ namespace SecureFolderFS.Tests.VaultTests
         }
 
         [Test]
+        public async Task ModifyAuthentication_Twice_WithSameUnlockContract_KeepsVaultKeys()
+        {
+            // Arrange
+            var vaultFolder = CreateVaultFolder();
+            var manager = DI.Service<IVaultManagerService>();
+            var vaultId = Guid.NewGuid().ToString("N");
+
+            var options = CreateOptions(new AuthenticationMethod([AUTH_PASSWORD], null), vaultId);
+            using var originalPassword = await GetPasswordCreationCredentialAsync("Password#1");
+            using var creationContract = await manager.CreateAsync(vaultFolder, originalPassword, options);
+            var originalKeys = creationContract.ToString();
+
+            using var unlockPasskey = await GetPasswordLoginCredentialAsync("Password#1");
+            using var unlockContract = await manager.UnlockAsync(vaultFolder, unlockPasskey);
+            using var secondPassword = await GetPasswordCreationCredentialAsync("Password#2");
+            using var thirdPassword = await GetPasswordCreationCredentialAsync("Password#3");
+
+            // Act (e.g. a retry in the same credentials dialog)
+            await manager.ModifyAuthenticationAsync(vaultFolder, unlockContract, secondPassword, options);
+            await manager.ModifyAuthenticationAsync(vaultFolder, unlockContract, thirdPassword, options);
+
+            // Assert
+            using var latestPassword = await GetPasswordLoginCredentialAsync("Password#3");
+            using var latestContract = await manager.UnlockAsync(vaultFolder, latestPassword);
+
+            unlockContract.ToString().Should().Be(originalKeys);
+            latestContract.ToString().Should().Be(originalKeys);
+        }
+
+        [Test]
+        public async Task ModifyAuthentication_ConfigurationTamperedAfterUnlock_Throws()
+        {
+            // Arrange
+            var vaultFolder = CreateVaultFolder();
+            var manager = DI.Service<IVaultManagerService>();
+            var vaultService = DI.Service<IVaultService>();
+            var vaultId = Guid.NewGuid().ToString("N");
+
+            using var originalPassword = await GetPasswordCreationCredentialAsync("Password#1");
+            using var _ = await manager.CreateAsync(vaultFolder, originalPassword, CreateOptions(new AuthenticationMethod([AUTH_PASSWORD], null), vaultId));
+
+            using var unlockPasskey = await GetPasswordLoginCredentialAsync("Password#1");
+            using var unlockContract = await manager.UnlockAsync(vaultFolder, unlockPasskey);
+
+            // Downgrade the content cipher on disk while the vault is unlocked
+            var configFile = (IFile)await vaultFolder.GetFirstByNameAsync(Core.Constants.Vault.Names.VAULT_CONFIGURATION_FILENAME);
+            var configText = await configFile.ReadTextAsync();
+            var configuredOptions = await vaultService.GetVaultOptionsAsync(vaultFolder);
+            await using (var configStream = await configFile.OpenStreamAsync(FileAccess.ReadWrite))
+            {
+                configStream.SetLength(0L);
+                await using var writer = new StreamWriter(configStream);
+                await writer.WriteAsync(configText.Replace($"\"{configuredOptions.ContentCipherId}\"", "\"\""));
+            }
+
+            var tamperedOptions = await vaultService.GetVaultOptionsAsync(vaultFolder);
+            using var newPassword = await GetPasswordCreationCredentialAsync("Password#2");
+
+            // Act
+            Func<Task> action = () => manager.ModifyAuthenticationAsync(vaultFolder, unlockContract, newPassword, tamperedOptions);
+
+            // Assert
+            tamperedOptions.ContentCipherId.Should().Be(Core.Cryptography.Constants.CipherId.NONE);
+            await action.Should().ThrowAsync<System.Security.Cryptography.CryptographicException>();
+        }
+
+        [Test]
         public async Task ModifyAuthentication_InvalidUnlockContract_ThrowsArgumentException()
         {
             // Arrange
