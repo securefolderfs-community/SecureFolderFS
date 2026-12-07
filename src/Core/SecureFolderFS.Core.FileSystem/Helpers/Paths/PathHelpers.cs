@@ -16,6 +16,18 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Paths
                 itemName.Contains(Constants.Names.RECYCLE_BIN_CONFIGURATION_FILENAME, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Determines whether <paramref name="itemName"/> is a file that the OS or a file manager creates on its own (e.g. .DS_Store).
+        /// </summary>
+        public static bool IsSystemMetadataName(string itemName)
+        {
+            return
+                itemName.Equals(".DS_Store", StringComparison.Ordinal) ||
+                itemName.StartsWith("._", StringComparison.Ordinal) ||
+                itemName.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase) ||
+                itemName.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static string EnsureNoLeadingPathSeparator(string path)
         {

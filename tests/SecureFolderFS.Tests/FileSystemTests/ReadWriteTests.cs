@@ -18,6 +18,12 @@ namespace SecureFolderFS.Tests.FileSystemTests
         }
 
         [Test]
+        public async Task Write_File_ReadInSmallChunks_SameContent_NoThrow()
+        {
+            await Base_Write_File_ReadInSmallChunks_SameContent_NoThrow();
+        }
+
+        [Test]
         public async Task Write_LargeFile_Read_SameContent_NoThrow()
         {
             await Base_Write_LargeFile_Read_SameContent_NoThrow();
@@ -27,6 +33,18 @@ namespace SecureFolderFS.Tests.FileSystemTests
         public async Task Write_SmallFile_Then_WriteAgain_Read_SameContent_NoThrow()
         {
             await Base_Write_SmallFile_Then_WriteAgain_Read_SameContent_NoThrow();
+        }
+
+        [Test]
+        public async Task Write_SparseFile_ReadGap_ReturnsZeros_NoThrow()
+        {
+            await Base_Write_SparseFile_ReadGap_ReturnsZeros_NoThrow();
+        }
+
+        [Test]
+        public async Task SetLength_Truncate_Then_Extend_ReadsZeros_NoThrow()
+        {
+            await Base_SetLength_Truncate_Then_Extend_ReadsZeros_NoThrow();
         }
     }
 }

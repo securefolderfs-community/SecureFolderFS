@@ -2,6 +2,7 @@ using OwlCore.Storage;
 using SecureFolderFS.Core.Cryptography;
 using SecureFolderFS.Core.FileSystem.Buffers;
 using SecureFolderFS.Shared.ComponentModel;
+using SecureFolderFS.Shared.Extensions;
 using SecureFolderFS.Shared.Models;
 using SecureFolderFS.Storage.Extensions;
 using System;
@@ -73,7 +74,7 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
             try
             {
                 var ciphertextHeader = new byte[security.HeaderCrypt.HeaderCiphertextSize];
-                var read = await stream.ReadAsync(ciphertextHeader, cancellationToken);
+                var read = await stream.ReadAtLeastAsync(ciphertextHeader, ciphertextHeader.Length, false, cancellationToken);
 
                 if (read < ciphertextHeader.Length)
                 {
@@ -126,21 +127,15 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    var read = await stream.ReadAsync(ciphertextChunk.AsMemory(0, ciphertextChunkSize), cancellationToken);
+                    var read = await stream.ReadAtLeastAsync(ciphertextChunk.AsMemory(0, ciphertextChunkSize), ciphertextChunkSize, false, cancellationToken);
                     if (read == 0)
                         break;
 
-                    // Check if chunk first bytes are all zeros (extended chunk, skip validation)
-                    var chunkReservedSize = Math.Min(read, security.ContentCrypt.ChunkFirstReservedSize);
-                    var isAllZeros = true;
-                    for (var i = 0; i < chunkReservedSize; i++)
-                    {
-                        if (ciphertextChunk[i] != 0)
-                        {
-                            isAllZeros = false;
-                            break;
-                        }
-                    }
+                    // Only a fully zero-filled chunk is a legitimate sparse/repaired hole (see ChunkReader).
+                    // Checking just the reserved nonce would let a tampered chunk - nonce zeroed but
+                    // ciphertext left intact - pass as a valid hole and be reported as clean; requiring the
+                    // whole chunk to be zero sends any partial tamper through decryption below, where a failed tag marks the chunk corrupted.
+                    var isAllZeros = SpanExtensions.IsAllZeros(ciphertextChunk.AsSpan(0, read));
 
                     if (!isAllZeros)
                     {
@@ -162,6 +157,7 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
             }
             finally
             {
+                CryptographicOperations.ZeroMemory(headerBuffer.Buffer);
                 CryptographicOperations.ZeroMemory(ciphertextChunk.AsSpan(0, ciphertextChunkSize));
                 CryptographicOperations.ZeroMemory(plaintextChunk.AsSpan(0, plaintextChunkSize));
                 ArrayPool<byte>.Shared.Return(ciphertextChunk);
@@ -188,12 +184,20 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
             if (corruptedChunks.Count == 0)
                 return Result.Success;
 
+            var headerBuffer = new HeaderBuffer(security.HeaderCrypt.HeaderPlaintextSize);
+            var ciphertextChunkSize = security.ContentCrypt.ChunkCiphertextSize;
+            var ciphertextChunk = ArrayPool<byte>.Shared.Rent(ciphertextChunkSize);
+            var plaintextChunk = ArrayPool<byte>.Shared.Rent(security.ContentCrypt.ChunkPlaintextSize);
+
             try
             {
                 await using var stream = await file.OpenStreamAsync(FileAccess.ReadWrite, FileShare.None, cancellationToken);
 
                 var headerSize = security.HeaderCrypt.HeaderCiphertextSize;
-                var ciphertextChunkSize = security.ContentCrypt.ChunkCiphertextSize;
+                var ciphertextHeader = new byte[headerSize];
+                var headerRead = await stream.ReadAtLeastAsync(ciphertextHeader, headerSize, false, cancellationToken);
+                if (headerRead < headerSize || !security.HeaderCrypt.DecryptHeader(ciphertextHeader, headerBuffer))
+                    return Result.Failure(new CryptographicException("The file header can no longer be read. The file was changed after it was scanned."));
 
                 // Zero buffer for writing
                 var zeroBuffer = new byte[ciphertextChunkSize];
@@ -208,13 +212,18 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
                     if (chunkPosition >= stream.Length)
                         continue;
 
-                    // Calculate how much to write (might be less for the last chunk)
-                    var remainingBytes = stream.Length - chunkPosition;
-                    var bytesToWrite = (int)Math.Min(ciphertextChunkSize, remainingBytes);
+                    // Skip chunks that are no longer corrupted
+                    stream.Position = chunkPosition;
+                    var read = await stream.ReadAtLeastAsync(ciphertextChunk.AsMemory(0, ciphertextChunkSize), ciphertextChunkSize, false, cancellationToken);
+                    if (read == 0 || SpanExtensions.IsAllZeros(ciphertextChunk.AsSpan(0, read)))
+                        continue;
+
+                    if (security.ContentCrypt.DecryptChunk(ciphertextChunk.AsSpan(0, read), chunkNumber, headerBuffer, plaintextChunk))
+                        continue;
 
                     // Seek to chunk position and zero it out
                     stream.Position = chunkPosition;
-                    await stream.WriteAsync(zeroBuffer.AsMemory(0, bytesToWrite), cancellationToken);
+                    await stream.WriteAsync(zeroBuffer.AsMemory(0, read), cancellationToken);
                 }
 
                 await stream.FlushAsync(cancellationToken);
@@ -223,6 +232,14 @@ namespace SecureFolderFS.Core.FileSystem.Helpers.Health
             catch (Exception ex)
             {
                 return Result.Failure(ex);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(headerBuffer.Buffer);
+                CryptographicOperations.ZeroMemory(ciphertextChunk.AsSpan(0, ciphertextChunkSize));
+                CryptographicOperations.ZeroMemory(plaintextChunk.AsSpan(0, security.ContentCrypt.ChunkPlaintextSize));
+                ArrayPool<byte>.Shared.Return(ciphertextChunk);
+                ArrayPool<byte>.Shared.Return(plaintextChunk);
             }
         }
 
