@@ -55,6 +55,9 @@ namespace SecureFolderFS.Uno
 
         private static void RedirectActivationTo(AppInstance targetInstance, AppActivationArguments args)
         {
+            // Let the main instance bring its window to the foreground
+            _ = PInvoke.UnsafeNative.AllowSetForegroundWindow(targetInstance.ProcessId);
+
             // Redirect on a background thread to avoid blocking
             var redirectSemaphore = new SemaphoreSlim(0, 1);
             Task.Run(async () =>
