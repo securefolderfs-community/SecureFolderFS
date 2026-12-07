@@ -15,6 +15,7 @@ using SecureFolderFS.Sdk.ViewModels.Controls.Authentication;
 using SecureFolderFS.Shared;
 using SecureFolderFS.Shared.ComponentModel;
 using SecureFolderFS.Shared.Extensions;
+using SecureFolderFS.Shared.Helpers;
 using SecureFolderFS.Shared.Models;
 
 namespace SecureFolderFS.Sdk.ViewModels.Views.Credentials
@@ -117,21 +118,35 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Credentials
                 UnlockProcedure = unlockProcedure
             }, cancellationToken);
 
+            // The change has been written. From here on the vault depends on the newly-enrolled credentials,
+            // so any failure must not bubble out of confirmation (which would keep the dialog open and let a
+            // subsequent "Back" revoke the credential the vault now requires), and the credentials must be
+            // locked against revocation.
+            RegisterViewModel.MarkCommitted();
+
             if (!string.IsNullOrEmpty(configuredOptions.VaultId))
                 PersistedCredentialsModel.Instance.Remove(configuredOptions.VaultId);
 
             // Revoke (invalidate) old configured credentials if those are different from newly configured ones.
             // If both are the same, the authentication method should override the old ones; otherwise we would be deleting
             // the reconfigured ones, essentially breaking the vault!
-            if (RegisterViewModel.CurrentViewModel is not null
-                && ConfiguredViewModel is not null
-                && !RegisterViewModel.CurrentViewModel.Id.Equals(ConfiguredViewModel.Id))
-                await ConfiguredViewModel.RevokeAsync(configuredOptions.VaultId, cancellationToken);
+            if (ConfiguredViewModel is not null
+                && (IsRemoving || (RegisterViewModel.CurrentViewModel is not null && !RegisterViewModel.CurrentViewModel.Id.Equals(ConfiguredViewModel.Id))))
+                await SafetyHelpers.NoFailureAsync(async () => await ConfiguredViewModel.RevokeAsync(configuredOptions.VaultId, CancellationToken.None));
         }
 
         private void RegisterViewModel_CredentialsProvided(object? sender, CredentialsProvidedEventArgs e)
         {
-            _credentialsTcs.TrySetResult(e.Authentication);
+            try
+            {
+                _credentialsTcs.TrySetResult(e.Authentication);
+            }
+            finally
+            {
+                // Release RegisterViewModel.ConfirmCredentialsAsync, which awaits this completion source;
+                // otherwise that task would hang forever, leaking on every confirmation.
+                e.TaskCompletion?.TrySetResult();
+            }
         }
 
         /// <inheritdoc/>

@@ -64,7 +64,11 @@ namespace SecureFolderFS.Uno.ViewModels.WindowsHello
         {
             ArgumentNullException.ThrowIfNull(data);
 
-            var result = await KeyCredentialManager.RequestCreateAsync(id, KeyCredentialCreationOption.ReplaceExisting).AsTask(cancellationToken);
+            // Reuse the existing key, so that an aborted change keeps the current login working
+            var result = await KeyCredentialManager.OpenAsync(id).AsTask(cancellationToken);
+            if (result.Status == KeyCredentialStatus.NotFound)
+                result = await KeyCredentialManager.RequestCreateAsync(id, KeyCredentialCreationOption.ReplaceExisting).AsTask(cancellationToken);
+
             if (result.Status != KeyCredentialStatus.Success)
                 throw new InvalidOperationException("Failed to create the credential.");
 

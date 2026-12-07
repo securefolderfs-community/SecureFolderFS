@@ -74,6 +74,7 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Credentials
                 };
 
                 await VaultManagerService.ModifyAuthenticationAsync(_vaultFolder, _unlockContract, key, newOptions, cancellationToken);
+                RegisterViewModel.MarkCommitted();
                 if (!string.IsNullOrEmpty(configuredOptions.VaultId))
                     PersistedCredentialsModel.Instance.Remove(configuredOptions.VaultId);
 
@@ -87,7 +88,15 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Credentials
 
         private void RegisterViewModel_CredentialsProvided(object? sender, CredentialsProvidedEventArgs e)
         {
-            _credentialsTcs.TrySetResult(e.Authentication);
+            try
+            {
+                _credentialsTcs.TrySetResult(e.Authentication);
+            }
+            finally
+            {
+                // Release RegisterViewModel.ConfirmCredentialsAsync, which awaits this completion source.
+                e.TaskCompletion?.TrySetResult();
+            }
         }
 
         /// <inheritdoc/>

@@ -72,6 +72,7 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
             using var credentialsOverlay = new CredentialsOverlayViewModel(UnlockedVaultViewModel.VaultFolder, VaultViewModel.Title, AuthenticationStage.FirstStageOnly);
             await credentialsOverlay.InitAsync(cancellationToken);
             await OverlayService.ShowAsync(credentialsOverlay);
+            await credentialsOverlay.RegisterViewModel.RevokeCredentialsAsync(CancellationToken.None);
             await UpdateSecurityTextAsync(cancellationToken);
         }
 
@@ -87,6 +88,7 @@ namespace SecureFolderFS.Sdk.ViewModels.Views.Vault
             using var credentialsOverlay = new CredentialsOverlayViewModel(UnlockedVaultViewModel.VaultFolder, VaultViewModel.Title, AuthenticationStage.ProceedingStageOnly);
             await credentialsOverlay.InitAsync(cancellationToken);
             await OverlayService.ShowAsync(credentialsOverlay);
+            await credentialsOverlay.RegisterViewModel.RevokeCredentialsAsync(CancellationToken.None);
             await UpdateSecurityTextAsync(cancellationToken);
         }
 

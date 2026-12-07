@@ -8,6 +8,7 @@ using SecureFolderFS.Shared.Helpers;
 using SecureFolderFS.Shared.Models;
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,6 +19,8 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
     {
         private readonly AuthenticationStage _authenticationStage;
         private bool _credentialsAdded;
+        private bool _committed;
+        private IKeyUsage? _replacedKey;
 
         [ObservableProperty] private bool _CanContinue;
         [ObservableProperty] private AuthenticationViewModel? _CurrentViewModel;
@@ -38,18 +41,28 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
             Credentials = credentials ?? new();
         }
 
+        /// <summary>
+        /// Marks the credentials as committed to the vault, preventing any subsequent revocation
+        /// from deleting the newly-enrolled authenticator the vault now depends on.
+        /// </summary>
+        public void MarkCommitted()
+        {
+            _committed = true;
+        }
+
         public async Task RevokeCredentialsAsync(CancellationToken cancellationToken)
         {
             try
             {
-                if (!_credentialsAdded)
+                // Never revoke once the change has been written: the vault now depends on these credentials.
+                if (_committed || !_credentialsAdded)
                     return;
 
                 if (CurrentViewModel is null)
                     return;
 
                 await CurrentViewModel.RevokeAsync(null, cancellationToken);
-                Credentials.RemoveAt(_authenticationStage == AuthenticationStage.FirstStageOnly ? 0 : 1);
+                RestoreReplacedKey();
                 CanContinue = false;
                 _credentialsAdded = false;
             }
@@ -65,6 +78,7 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
             // In case the authentication was not reported, try to extract it manually, if possible
             if (!_credentialsAdded && CurrentViewModel is IWrapper<IKeyBytes> keyWrapper)
             {
+                RememberReplacedKey();
                 Credentials.SetOrAdd(_authenticationStage == AuthenticationStage.FirstStageOnly ? 0 : 1, keyWrapper.Inner);
                 _credentialsAdded = true;
             }
@@ -88,10 +102,16 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
                 oldValue.StateChanged -= CurrentViewModel_StateChanged;
                 oldValue.CredentialsProvided -= CurrentViewModel_CredentialsProvided;
 
-                // We also need to revoke existing credentials if the user added and aborted
-                if (Credentials.Count > 0)
+                // Only revoke when the user actually enrolled a credential in this view model. Gating on
+                // Credentials.Count would also fire for a pre-seeded first-stage key, destroying a live
+                // authenticator (e.g. deleting windows_hello.cfg) merely by browsing the method list.
+                if (_credentialsAdded && !_committed)
                     await SafetyHelpers.NoFailureAsync(async () => await oldValue.RevokeAsync(null));
             }
+
+            // The new view model has no enrolled credentials yet
+            RestoreReplacedKey();
+            _credentialsAdded = false;
 
             if (newValue is not null)
             {
@@ -106,6 +126,7 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
         {
             try
             {
+                RememberReplacedKey();
                 _credentialsAdded = true;
                 Credentials.SetOrAdd(_authenticationStage == AuthenticationStage.FirstStageOnly ? 0 : 1, e.Authentication);
                 CanContinue = true;
@@ -114,6 +135,28 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
             {
                 e.TaskCompletion?.TrySetResult();
             }
+        }
+
+        private void RememberReplacedKey()
+        {
+            // Remember the original key, so that it can be restored if the change is aborted
+            var index = _authenticationStage == AuthenticationStage.FirstStageOnly ? 0 : 1;
+            if (!_credentialsAdded)
+                _replacedKey = index < Credentials.Count ? Credentials.Keys.ElementAt(index) : null;
+        }
+
+        private void RestoreReplacedKey()
+        {
+            var index = _authenticationStage == AuthenticationStage.FirstStageOnly ? 0 : 1;
+            if (_credentialsAdded && !_committed && index < Credentials.Count)
+            {
+                if (_replacedKey is not null)
+                    Credentials.SetOrAdd(index, _replacedKey);
+                else
+                    Credentials.RemoveAt(index);
+            }
+
+            _replacedKey = null;
         }
 
         private void CurrentViewModel_StateChanged(object? sender, EventArgs e)
@@ -125,6 +168,10 @@ namespace SecureFolderFS.Sdk.ViewModels.Controls
         /// <inheritdoc/>
         public void Dispose()
         {
+            if (_replacedKey is not null && !Credentials.Keys.Contains(_replacedKey))
+                _replacedKey.Dispose();
+
+            _replacedKey = null;
             Credentials.Dispose();
             CredentialsProvided = null;
             if (CurrentViewModel is not null)
