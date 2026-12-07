@@ -85,12 +85,12 @@ namespace SecureFolderFS.Core.FileSystem.Streams
             if (buffer.IsEmpty)
                 return 0;
 
-            // For seekable streams, perform EOF checks up front
+            // For seekable streams, perform EOF checks up front.
+            // EOF is decided by the plaintext position against the plaintext Length, never by the
+            // ciphertext stream's own position. Chunks are pulled into the cache ahead of the
+            // caller, so the inner stream reaches its end while plaintext is still unconsumed.
             if (Inner.CanSeek)
             {
-                if (Inner.IsEndOfStream())
-                    return Constants.FILE_EOF;
-
                 if (Inner.Length < _security.HeaderCrypt.HeaderCiphertextSize)
                     return Constants.FILE_EOF;
 
@@ -194,12 +194,14 @@ namespace SecureFolderFS.Core.FileSystem.Streams
             // Determine whether to extend or truncate the file
             if (value < Length)
             {
+                var lastChunkNumber = value / plaintextChunkSize;
                 var remainingSize = (int)(value % plaintextChunkSize);
                 if (remainingSize > 0)
-                {
-                    var lastChunkNumber = value / plaintextChunkSize;
                     _chunkAccess.SetChunkLength(lastChunkNumber, remainingSize);
-                }
+
+                // Drop cached chunks past the new end of file. They hold plaintext the user just
+                // deleted, and leaving them cached would both serve that data back on a later read and flush it over the truncated file
+                _chunkAccess.EvictChunksFrom(remainingSize > 0 ? lastChunkNumber + 1 : lastChunkNumber);
 
                 // Update position to fit within new length
                 _position = Math.Min(value, _position);
